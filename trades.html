@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Trader Hub Pro</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: "Inter", Arial;
+            background: #0b0f14;
+            color: #d1d4dc;
+        }
+
+        .topbar {
+            background: #11161c;
+            padding: 15px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            border-bottom: 1px solid #1f2933;
+        }
+
+        .main {
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        /* LEFT PANEL (Calculator) */
+        .container {
+            width: 30%;
+            background: #11161c;
+            padding: 20px;
+            border-radius: 10px;
+        }
+
+        label {
+            font-size: 13px;
+            color: #8b949e;
+        }
+
+        select, input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            background: #0b0f14;
+            border: 1px solid #2a2f36;
+            color: white;
+            border-radius: 6px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #00b386;
+            border: none;
+            border-radius: 6px;
+            color: white;
+            cursor: pointer;
+        }
+
+        .result {
+            margin-top: 15px;
+            padding: 15px;
+            background: #0b0f14;
+            border: 1px solid #1f2933;
+            border-radius: 8px;
+        }
+
+        .row {
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .green { color: #00e676; }
+        .red { color: #ff5252; }
+        .blue { color: #40c4ff; }
+
+        /* RIGHT PANEL (Option Chain) */
+        .chain {
+            width: 70%;
+            background: #11161c;
+            padding: 20px;
+            border-radius: 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        th, td {
+            padding: 8px;
+            text-align: center;
+        }
+
+        th {
+            background: #0b0f14;
+            color: #8b949e;
+        }
+
+        tr {
+            border-bottom: 1px solid #1f2933;
+        }
+
+        .call { color: #00e676; }
+        .put { color: #ff5252; }
+        .strike { color: #40c4ff; }
+
+        .atm {
+            background: #1e2a38;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="topbar">
+    📊 Swami Om Trader Hub Pro
+</div>
+
+<div class="main">
+
+    <!-- LEFT: CALCULATOR -->
+    <div class="container">
+        <h3>Trade Setup</h3>
+
+        <label>Option Type</label>
+        <select id="type">
+            <option value="call">CALL</option>
+            <option value="put">PUT</option>
+        </select>
+
+        <label>Open Price (₹)</label>
+        <input type="number" id="open" placeholder="Enter price" />
+
+        <button onclick="calculate()">Calculate</button>
+
+        <div class="result" id="result" style="display:none;"></div>
+    </div>
+
+    <!-- RIGHT: OPTION CHAIN -->
+    <div class="chain">
+        <button onclick="loadOptionChain()">🔄 Load Option Chain</button>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>CALL LTP</th>
+                    <th>CALL OI</th>
+                    <th>STRIKE</th>
+                    <th>PUT OI</th>
+                    <th>PUT LTP</th>
+                </tr>
+            </thead>
+            <tbody id="chainBody"></tbody>
+        </table>
+    </div>
+
+</div>
+
+<script>
+// CALCULATOR
+function calculate() {
+    let open = parseFloat(document.getElementById("open").value);
+    let type = document.getElementById("type").value;
+    let box = document.getElementById("result");
+
+    if (isNaN(open) || open <= 0) {
+        box.style.display = "block";
+        box.innerHTML = "❌ Invalid price";
+        return;
+    }
+
+    let buy, sl, t1, t2;
+
+    if (type === "put") {
+        buy = open * 1.0762;
+        sl = buy * 0.8333;
+        t1 = buy * 1.1667;
+        t2 = buy * 1.3333;
+    } else {
+        buy = open * 1.071;
+        sl = buy * 0.8571;
+        t1 = buy * 1.1429;
+        t2 = buy * 1.2857;
+    }
+
+    let risk = buy - sl;
+    let rr1 = (t1 - buy) / risk;
+    let rr2 = (t2 - buy) / risk;
+
+    box.style.display = "block";
+    box.innerHTML = `
+        <div class="row"><span>Buy</span><span class="blue">₹${buy.toFixed(2)}</span></div>
+        <div class="row"><span>SL</span><span class="red">₹${sl.toFixed(2)}</span></div>
+        <div class="row"><span>T1</span><span class="green">₹${t1.toFixed(2)}</span></div>
+        <div class="row"><span>T2</span><span class="green">₹${t2.toFixed(2)}</span></div>
+        <hr>
+        <div class="row"><span>RR T1</span><span>1:${rr1.toFixed(2)}</span></div>
+        <div class="row"><span>RR T2</span><span>1:${rr2.toFixed(2)}</span></div>
+    `;
+}
+
+// OPTION CHAIN
+async function loadOptionChain() {
+    let res = await fetch("http://localhost:3000/option-chain");
+    let data = await res.json();
+
+    let rows = data.records.data;
+    let spot = data.records.underlyingValue;
+
+    let body = document.getElementById("chainBody");
+    body.innerHTML = "";
+
+    rows.slice(0, 30).forEach(r => {
+        let strike = r.strikePrice;
+        let atm = Math.abs(strike - spot) < 50;
+
+        let tr = document.createElement("tr");
+        if (atm) tr.classList.add("atm");
+
+        tr.innerHTML = `
+            <td class="call">${r.CE?.lastPrice || "-"}</td>
+            <td>${r.CE?.openInterest || "-"}</td>
+            <td class="strike">${strike}</td>
+            <td>${r.PE?.openInterest || "-"}</td>
+            <td class="put">${r.PE?.lastPrice || "-"}</td>
+        `;
+
+        body.appendChild(tr);
+    });
+}
+
+// ENTER KEY
+document.getElementById("open").addEventListener("keypress", e => {
+    if (e.key === "Enter") calculate();
+});
+</script>
+
+</body>
+</html>
